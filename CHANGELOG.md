@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/wakita181009/vault-mcp/compare/v0.6.2...v0.7.0) (2026-11-30)
+
+
+### Features
+
+* add Dropbox app-folder storage backend ([#117](https://github.com/wakita181009/vault-mcp/issues/117)) ([7ca51cf](https://github.com/wakita181009/vault-mcp/commit/7ca51cff79a16b6e5a37d56c9ca66fcbd03b48d1))
+
 ## [0.6.2](https://github.com/wakita181009/vault-mcp/compare/v0.6.1...v0.6.2) (2026-11-25)
 
 
