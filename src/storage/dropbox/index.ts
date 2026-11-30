@@ -35,10 +35,12 @@ export type DropboxStorageConfig = {
 };
 
 type CachedToken = { accessToken: string; expiresAt: number };
+/** `value` is set once `refresh` resolves, so invalidation can compare synchronously. */
+type TokenEntry = { refresh: Promise<CachedToken>; value?: CachedToken };
 
 // Module scope so an access token outlives the per-request storage instance and
 // is reused across requests served by the same isolate.
-const tokenCache = new Map<string, Promise<CachedToken>>();
+const tokenCache = new Map<string, TokenEntry>();
 
 type FileMetadata = {
 	".tag": "file";
@@ -137,10 +139,17 @@ export class DropboxStorage implements VaultStorage {
 		// `delete_v2` removes folders recursively; `parent_rev` makes Dropbox refuse
 		// anything but this exact file revision, so a folder named `x.md` (or a
 		// concurrent edit) can never be deleted by mistake.
-		await this.rpc("files/delete_v2", {
-			path: toDropboxPath(path),
-			parent_rev: existing.rev,
-		});
+		try {
+			await this.rpc("files/delete_v2", {
+				path: toDropboxPath(path),
+				parent_rev: existing.rev,
+			});
+		} catch (error) {
+			// Gone between lookup and delete: report it like any missing note.
+			if (error instanceof DropboxApiError && error.is("path_lookup/not_found"))
+				return false;
+			throw error;
+		}
 		return true;
 	}
 
@@ -209,22 +218,25 @@ export class DropboxStorage implements VaultStorage {
 		endpoint: string,
 		init: { headers: Record<string, string>; body?: BodyInit },
 	): Promise<Response> {
-		const send = async () =>
+		const send = async (token: CachedToken) =>
 			fetch(url, {
 				method: "POST",
 				body: init.body,
 				headers: {
 					...init.headers,
-					Authorization: `Bearer ${await this.accessToken()}`,
+					Authorization: `Bearer ${token.accessToken}`,
 				},
 			});
 
-		let res = await send();
+		const token = await this.accessToken();
+		let res = await send(token);
 		if (res.status === 401) {
 			// The isolate's cached token may have been revoked or expired early;
-			// drop it and try once with a fresh one.
-			tokenCache.delete(this.cacheKey);
-			res = await send();
+			// drop it and try once with a fresh one. An unread body would hold one of
+			// the six simultaneous connections until garbage collection.
+			await res.body?.cancel();
+			this.invalidate(token);
+			res = await send(await this.accessToken());
 		}
 		if (res.ok) return res;
 		const summary = await errorSummary(res);
@@ -238,20 +250,40 @@ export class DropboxStorage implements VaultStorage {
 		return `${this.config.appKey}:${this.config.refreshToken}`;
 	}
 
-	private async accessToken(): Promise<string> {
+	/**
+	 * Single-flight: the cache holds the in-flight refresh, so concurrent callers
+	 * (a search reads six notes at once) share one refresh instead of each
+	 * spending a subrequest on its own.
+	 */
+	private async accessToken(): Promise<CachedToken> {
+		const token = await this.cachedOrRefresh();
+		if (token.expiresAt > Date.now()) return token;
+		this.invalidate(token);
+		return this.cachedOrRefresh();
+	}
+
+	private cachedOrRefresh(): Promise<CachedToken> {
 		const cached = tokenCache.get(this.cacheKey);
-		if (cached) {
-			const token = await cached.catch(() => undefined);
-			if (token && token.expiresAt > Date.now()) return token.accessToken;
-		}
-		const fresh = this.refreshAccessToken();
-		tokenCache.set(this.cacheKey, fresh);
-		// A failed refresh must not stick in the cache and fail every later request.
-		fresh.catch(() => {
-			if (tokenCache.get(this.cacheKey) === fresh)
-				tokenCache.delete(this.cacheKey);
-		});
-		return (await fresh).accessToken;
+		if (cached) return cached.refresh;
+		const entry: TokenEntry = { refresh: this.refreshAccessToken() };
+		tokenCache.set(this.cacheKey, entry);
+		entry.refresh.then(
+			(value) => {
+				entry.value = value;
+			},
+			() => {
+				// A failed refresh must not stick in the cache and fail every later request.
+				if (tokenCache.get(this.cacheKey) === entry)
+					tokenCache.delete(this.cacheKey);
+			},
+		);
+		return entry.refresh;
+	}
+
+	/** Drop `token` only if it is still the cached one, so a sibling's fresh token survives. */
+	private invalidate(token: CachedToken): void {
+		if (tokenCache.get(this.cacheKey)?.value === token)
+			tokenCache.delete(this.cacheKey);
 	}
 
 	private async refreshAccessToken(): Promise<CachedToken> {
@@ -279,7 +311,11 @@ export class DropboxStorage implements VaultStorage {
 		};
 		return {
 			accessToken: body.access_token,
-			expiresAt: Date.now() + body.expires_in * 1000 - TOKEN_EXPIRY_MARGIN_MS,
+			// Capping the margin at half the lifetime keeps a just-minted token valid.
+			expiresAt:
+				Date.now() +
+				body.expires_in * 1000 -
+				Math.min(TOKEN_EXPIRY_MARGIN_MS, (body.expires_in * 1000) / 2),
 		};
 	}
 }

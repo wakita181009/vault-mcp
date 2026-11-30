@@ -2,8 +2,10 @@ import { z } from "zod";
 
 // Tuned for the Workers Free plan's 50 subrequests per invocation: a search
 // spends one token refresh, up to `MAX_LIST_PAGES` (see `./index.ts`) on the
-// listing, plus one download per scanned note. Paid deploys can raise it.
-export const DEFAULT_DROPBOX_SEARCH_SCAN = 40;
+// listing, one download per scanned note, and up to seven more if a rejected
+// token forces a refresh plus a retry of the six concurrent downloads.
+// Paid deploys can raise it.
+export const DEFAULT_DROPBOX_SEARCH_SCAN = 36;
 const MAX_DROPBOX_SEARCH_SCAN = 1000;
 
 export const dropboxStorageSchema = z.object({

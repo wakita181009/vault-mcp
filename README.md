@@ -164,7 +164,7 @@ The Worker mints a 4-hour access token from it and reuses it within an isolate. 
 are case-insensitive, so `VAULT_ALLOWED_PREFIXES` / `VAULT_DENIED_PREFIXES` are matched ignoring
 case for this backend (`.OBSIDIAN/x.md` is still hidden). Content search scans like S3 rather
 than using Dropbox's search API, whose content search depends on the account's plan: the
-Free plan's 50 subrequests cap listing at 10,000 entries and `search_notes` at the **40** most
+Free plan's 50 subrequests cap listing at 10,000 entries and `search_notes` at the **36** most
 recently changed visible notes; raise the scan with `VAULT_DROPBOX_SEARCH_SCAN` (up to 1000) on
 the Paid plan. Deletes are pinned to the file revision just looked up, so a folder is never
 deleted.

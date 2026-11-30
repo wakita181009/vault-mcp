@@ -29,8 +29,9 @@ function fakeDropbox(
 	const folderSet = new Set(folders.map((f) => `/${f}`.toLowerCase()));
 	const requests: { url: string; arg: unknown; auth: string | null }[] = [];
 	const failures = new Map<string, Response>();
+	// Access tokens the "server" rejects with 401, as after a manual revoke.
+	const revoked = new Set<string>();
 	let tokenCount = 0;
-	let expiresIn = 14400;
 
 	const find = (path: string) =>
 		[...files.entries()].find(
@@ -75,7 +76,7 @@ function fakeDropbox(
 				tokenCount++;
 				return Response.json({
 					access_token: `token-${tokenCount}`,
-					expires_in: expiresIn,
+					expires_in: 14400,
 					token_type: "bearer",
 				});
 			}
@@ -86,6 +87,11 @@ function fakeDropbox(
 			const arg = header !== null ? JSON.parse(header) : await req.json();
 			const auth = req.headers.get("authorization");
 			requests.push({ url: req.url, arg, auth });
+			if (auth !== null && revoked.has(auth.replace(/^Bearer /, "")))
+				return Response.json(
+					{ error_summary: "invalid_access_token/" },
+					{ status: 401 },
+				);
 			const failure = failures.get(url.pathname);
 			if (failure) {
 				failures.delete(url.pathname);
@@ -136,10 +142,8 @@ function fakeDropbox(
 		files,
 		requests,
 		failures,
+		revoked,
 		fetchMock,
-		setExpiresIn: (s: number) => {
-			expiresIn = s;
-		},
 	};
 }
 
@@ -167,7 +171,15 @@ beforeEach(() => {
 	refreshToken = `refresh-${++tokenSeq}`;
 	install(fakeDropbox());
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+});
+// Four hours on, inside the refresh margin of a 4-hour token.
+const pastExpiry = () => {
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(Date.now() + 14400 * 1000 - 60 * 1000);
+};
 
 describe("DropboxStorage auth", () => {
 	it("mints an access token from the refresh token and reuses it across instances", async () => {
@@ -192,8 +204,8 @@ describe("DropboxStorage auth", () => {
 
 	it("refreshes again once the cached token is near expiry", async () => {
 		install(fakeDropbox({ "a.md": "x" }));
-		dbx.setExpiresIn(60); // inside the safety margin, so never reused
 		await storage().readFile("a.md");
+		pastExpiry();
 		await storage().readFile("a.md");
 		expect(apiCalls().map((r) => r.auth)).toEqual([
 			"Bearer token-1",
@@ -225,6 +237,32 @@ describe("DropboxStorage auth", () => {
 			storage({ refreshToken: "revoked" }).readFile("a.md"),
 		).rejects.toThrow(/token refresh failed/);
 		expect(dbx.requests).toHaveLength(2);
+	});
+
+	const tokenRefreshes = () =>
+		dbx.requests.filter((r) => r.url.endsWith("/oauth2/token")).length;
+	const notes = Object.fromEntries(
+		Array.from({ length: 6 }, (_, i) => [`n${i}.md`, "x"]),
+	);
+	const readAll = (s: DropboxStorage) =>
+		Promise.all(Object.keys(notes).map((path) => s.readFile(path)));
+
+	it("shares one refresh between concurrent callers when the token expired", async () => {
+		install(fakeDropbox(notes));
+		await storage().readFile("n0.md");
+		pastExpiry();
+		await readAll(storage());
+		expect(tokenRefreshes()).toBe(2);
+	});
+
+	it("shares one refresh when concurrent requests all hit 401", async () => {
+		install(fakeDropbox(notes));
+		await storage().readFile("n0.md");
+		dbx.revoked.add("token-1");
+		expect(await readAll(storage())).toEqual(Array(6).fill("x"));
+		expect(tokenRefreshes()).toBe(2);
+		// 1 warm-up + 6 rejected + 6 retried — no request repeated beyond that.
+		expect(apiCalls()).toHaveLength(13);
 	});
 });
 
@@ -299,6 +337,15 @@ describe("DropboxStorage reads and writes", () => {
 		expect(dbx.files.has("/a.md")).toBe(false);
 		const del = apiCalls().find((r) => r.url.endsWith("/files/delete_v2"));
 		expect(del?.arg).toEqual({ path: "/a.md", parent_rev: "1" });
+		expect(await storage().deleteFile("a.md")).toBe(false);
+	});
+
+	it("reports a note deleted between lookup and delete as missing", async () => {
+		install(fakeDropbox({ "a.md": "x" }));
+		dbx.failures.set(
+			"/2/files/delete_v2",
+			conflict("path_lookup/not_found/.."),
+		);
 		expect(await storage().deleteFile("a.md")).toBe(false);
 	});
 
