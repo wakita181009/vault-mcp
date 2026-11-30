@@ -194,9 +194,7 @@ describe("parseEnv VAULT_STORAGE", () => {
 	});
 
 	it("rejects an unknown backend", () => {
-		expect(() => parseR2({ VAULT_STORAGE: "dropbox" })).toThrow(
-			/VAULT_STORAGE/,
-		);
+		expect(() => parseR2({ VAULT_STORAGE: "ftp" })).toThrow(/VAULT_STORAGE/);
 	});
 
 	describe("s3", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseEnv } from "../../src/config";
 import { storageFromEnv } from "../../src/storage";
+import { DropboxStorage } from "../../src/storage/dropbox";
 import { GitHubStorage } from "../../src/storage/github";
 import { R2Storage } from "../../src/storage/r2";
 import { S3Storage } from "../../src/storage/s3";
@@ -49,5 +50,27 @@ describe("storageFromEnv", () => {
 			VAULT_S3_SECRET_ACCESS_KEY: "secret",
 		});
 		expect(storage).toBeInstanceOf(S3Storage);
+	});
+
+	it("builds the Dropbox backend from its secrets", () => {
+		const storage = build({
+			...AUTH,
+			VAULT_STORAGE: "dropbox",
+			VAULT_DROPBOX_APP_KEY: "app-key",
+			VAULT_DROPBOX_APP_SECRET: "app-secret",
+			VAULT_DROPBOX_REFRESH_TOKEN: "refresh",
+		});
+		expect(storage).toBeInstanceOf(DropboxStorage);
+	});
+
+	it("fails fast when dropbox is selected without its refresh token", () => {
+		expect(() =>
+			build({
+				...AUTH,
+				VAULT_STORAGE: "dropbox",
+				VAULT_DROPBOX_APP_KEY: "app-key",
+				VAULT_DROPBOX_APP_SECRET: "app-secret",
+			}),
+		).toThrow(/VAULT_DROPBOX_REFRESH_TOKEN/);
 	});
 });

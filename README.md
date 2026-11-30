@@ -5,12 +5,14 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Authenticated **remote MCP server** on Cloudflare Workers that exposes a private Obsidian vault —
-hosted in a GitHub repo (default), a Cloudflare R2 bucket, or any S3-compatible bucket — to both
+hosted in a GitHub repo (default), a Cloudflare R2 bucket, any S3-compatible bucket, or a Dropbox
+app folder — to both
 **claude.ai** (Web / Desktop / iPhone) and **Claude Code** — one free deployment serving every Claude surface. It reads notes,
 creates/overwrites them, and deletes them; it never renames or moves. On GitHub every mutation is a
-git commit, so overwrites and deletes stay revertable; R2 and S3 keep no history.
+git commit, so overwrites and deletes stay revertable; R2 and S3 keep no history, and Dropbox only
+its own file version history.
 
-It works against the vault through the GitHub API, an R2 binding, or the S3 API, so the vault can stay private
+It works against the vault through the GitHub API, an R2 binding, the S3 API, or the Dropbox API, so the vault can stay private
 and there is no always-on machine to maintain. Deploy your own instance with C3 (one command) or clone it
 manually — both are covered below. Your vault target is set via secrets, so the committed config
 ships generic.
@@ -25,7 +27,8 @@ ships generic.
   (`VAULT_GITHUB_TOKEN`) scoped to Contents Read + Write on the one vault repo — or, with
   `VAULT_STORAGE=r2`, from a **Cloudflare R2** bucket bound to the Worker — or, with
   `VAULT_STORAGE=s3`, from an **S3-compatible** bucket (AWS S3, Backblaze B2, MinIO, …) via
-  bucket-scoped access keys (see [Storage backend](#storage-backend)).
+  bucket-scoped access keys — or, with `VAULT_STORAGE=dropbox`, from a **Dropbox** app folder
+  (see [Storage backend](#storage-backend)).
 - **Transport:** Streamable HTTP at `/mcp`.
 
 ### Tools
@@ -36,7 +39,7 @@ ships generic.
 | `read_note` | Read the raw markdown of one note by vault-relative path. |
 | `write_note` | Create a new note or overwrite an existing one (markdown paths only). |
 | `delete_note` | Delete an existing note by path (markdown paths only; on GitHub, recorded as a revertable git commit). |
-| `search_notes` | Content search (GitHub code search, indexed; R2/S3: bounded scan) + filename search, merged. |
+| `search_notes` | Content search (GitHub code search, indexed; R2/S3/Dropbox: bounded scan) + filename search, merged. |
 
 ## Two credentials, two jobs
 
@@ -83,6 +86,7 @@ Keycloak, Slack, … — and resolves its endpoints from
 | `github` (default) | `VAULT_GITHUB_TOKEN`, `VAULT_OWNER`, `VAULT_REPO` | Obsidian Git | git commits — revertable |
 | `r2` | an R2 bucket bound as `VAULT_BUCKET` | any S3-compatible sync (e.g. Remotely Save) | overwrite/delete in place — **not** recoverable |
 | `s3` | `VAULT_S3_BUCKET`, `VAULT_S3_REGION`, `VAULT_S3_ACCESS_KEY_ID`, `VAULT_S3_SECRET_ACCESS_KEY` | any S3-compatible sync (e.g. Remotely Save) | overwrite/delete in place — recoverable only with bucket versioning |
+| `dropbox` | `VAULT_DROPBOX_APP_KEY`, `VAULT_DROPBOX_APP_SECRET`, `VAULT_DROPBOX_REFRESH_TOKEN` | the Dropbox desktop app (vault folder inside the app folder) | overwrite/delete in place — recoverable from Dropbox's version history / deleted files |
 
 For `r2`, object keys must be vault-relative paths at the bucket root (sync with no remote
 prefix and **encryption off** — the server reads plain markdown). The binding is not in the
@@ -133,6 +137,37 @@ recently changed visible notes by default. On the Paid plan raise the scan with
 `VAULT_S3_SEARCH_SCAN` (up to 1000). Turn on bucket versioning if you want overwrites and deletes
 to be recoverable. An overwrite keeps the object's `x-amz-meta-*` user metadata (what sync plugins
 store) but resets other attributes such as `Cache-Control`, tags, and storage class.
+
+For `dropbox`, the vault is the **app folder** of a Dropbox app you create, so the token can reach
+nothing else in your Dropbox:
+
+1. In the [Dropbox App Console](https://www.dropbox.com/developers/apps), create an app with
+   **Scoped access** and **App folder** access (never Full Dropbox). Under *Permissions*, enable
+   `files.metadata.read`, `files.content.read`, and `files.content.write`, then submit.
+2. Put the vault's contents directly in `Dropbox/Apps/<app name>/` (the folder name may be
+   localized) — e.g. move the vault folder's contents there and open that folder as the vault in
+   Obsidian desktop, with the Dropbox desktop app syncing it.
+3. Dropbox only issues short-lived access tokens, so get a **refresh token** once. Open
+   `https://www.dropbox.com/oauth2/authorize?client_id=<APP_KEY>&token_access_type=offline&response_type=code`,
+   allow access, copy the code, and exchange it:
+
+   ```bash
+   curl https://api.dropboxapi.com/oauth2/token \
+     -d grant_type=authorization_code -d code=<CODE> \
+     -u <APP_KEY>:<APP_SECRET>
+   ```
+
+   Store `refresh_token` from the response as `VAULT_DROPBOX_REFRESH_TOKEN`. It does not expire
+   until you revoke it (Dropbox → Settings → Connected apps).
+
+The Worker mints a 4-hour access token from it and reuses it within an isolate. Dropbox paths
+are case-insensitive, so `VAULT_ALLOWED_PREFIXES` / `VAULT_DENIED_PREFIXES` are matched ignoring
+case for this backend (`.OBSIDIAN/x.md` is still hidden). Content search scans like S3 rather
+than using Dropbox's search API, whose content search depends on the account's plan: the
+Free plan's 50 subrequests cap listing at 10,000 entries and `search_notes` at the **40** most
+recently changed visible notes; raise the scan with `VAULT_DROPBOX_SEARCH_SCAN` (up to 1000) on
+the Paid plan. Deletes are pinned to the file revision just looked up, so a folder is never
+deleted.
 
 ## Access scope
 
@@ -290,6 +325,16 @@ pnpm exec wrangler secret put VAULT_S3_ENDPOINT           # omit for AWS; e.g. h
 pnpm exec wrangler secret put VAULT_S3_SEARCH_SCAN        # optional, Paid plan only: e.g. 500
 ```
 
+For a Dropbox vault, replace the same three secrets with:
+
+```bash
+pnpm exec wrangler secret put VAULT_STORAGE               # dropbox
+pnpm exec wrangler secret put VAULT_DROPBOX_APP_KEY
+pnpm exec wrangler secret put VAULT_DROPBOX_APP_SECRET
+pnpm exec wrangler secret put VAULT_DROPBOX_REFRESH_TOKEN # see Storage backend
+pnpm exec wrangler secret put VAULT_DROPBOX_SEARCH_SCAN   # optional, Paid plan only: e.g. 500
+```
+
 Endpoint: `https://vault-mcp.<subdomain>.workers.dev/mcp`
 
 ### 6. Connect the clients
@@ -344,9 +389,10 @@ src/
 │   ├── schema.ts              # storageEnvSchema: VAULT_STORAGE union of the backend schemas
 │   ├── types.ts               # VaultStorage interface every backend implements (+ VaultError)
 │   ├── github/                # GitHub API backend (Octokit): index.ts + schema.ts (env keys)
-│   ├── scan-search.ts         # bounded recency-ordered content scan shared by r2 and s3
+│   ├── scan-search.ts         # bounded recency-ordered content scan shared by r2, s3, and dropbox
 │   ├── r2/                    # Cloudflare R2 backend (VAULT_BUCKET binding): index.ts + schema.ts
-│   └── s3/                    # S3-compatible backend (aws4fetch SigV4): index.ts + xml.ts + schema.ts
+│   ├── s3/                    # S3-compatible backend (aws4fetch SigV4): index.ts + xml.ts + schema.ts
+│   └── dropbox/               # Dropbox app-folder backend (refresh-token auth): index.ts + schema.ts
 ├── config.ts                  # common env schema + defaults; parseEnv composes auth + storage
 ├── env.d.ts                   # secret bindings type augmentation
 └── auth/
@@ -366,6 +412,7 @@ src/
 Tests live in `tests/` (Vitest), mirroring the `src/` layout.
 
 To add another data source, implement `VaultStorage` from `src/storage/types.ts`, add a zod-only `src/storage/<name>/schema.ts` to
-`storageEnvSchema` (`src/storage/schema.ts`), and construct it in `storageFromEnv` (`src/storage/index.ts`). Backends only move bytes; path policy stays in `VaultClient`.
+`storageEnvSchema` (`src/storage/schema.ts`), and construct it in `storageFromEnv` (`src/storage/index.ts`). Backends only move bytes; path policy stays in `VaultClient`. A backend that resolves paths
+case-insensitively must set `caseInsensitivePaths` so the prefix policy folds case.
 
 Derived from Cloudflare's `remote-mcp-github-oauth` template.

@@ -46,13 +46,22 @@ export function vaultClientFromEnv(env: Env): VaultClient {
 	});
 }
 
-export function isPathVisible(path: string, config: VaultConfig): boolean {
+export type PathMatchOptions = {
+	/** Fold case before comparing — required when the backend ignores case. */
+	caseInsensitive?: boolean;
+};
+
+export function isPathVisible(
+	path: string,
+	config: VaultConfig,
+	options: PathMatchOptions = {},
+): boolean {
 	const p = normalizePath(path);
 	if (p === null) return false;
-	if (config.deniedPrefixes.some((prefix) => matchesPrefix(p, prefix)))
-		return false;
+	const matches = (prefix: string) => matchesPrefix(p, prefix, options);
+	if (config.deniedPrefixes.some(matches)) return false;
 	if (config.allowedPrefixes.length === 0) return true;
-	return config.allowedPrefixes.some((prefix) => matchesPrefix(p, prefix));
+	return config.allowedPrefixes.some(matches);
 }
 
 /**
@@ -73,9 +82,15 @@ export function normalizePath(path: string): string | null {
 	return trimmed;
 }
 
-function matchesPrefix(path: string, prefix: string): boolean {
-	const clean = prefix.replace(/\/+$/, "");
-	return path === clean || path.startsWith(`${clean}/`);
+function matchesPrefix(
+	path: string,
+	prefix: string,
+	{ caseInsensitive = false }: PathMatchOptions = {},
+): boolean {
+	const fold = (s: string) => (caseInsensitive ? s.toLowerCase() : s);
+	const p = fold(path);
+	const clean = fold(prefix.replace(/\/+$/, ""));
+	return p === clean || p.startsWith(`${clean}/`);
 }
 
 function isNote(path: string): boolean {
@@ -94,10 +109,16 @@ async function filenameMatches(
 }
 
 export class VaultClient {
+	private readonly matchOptions: PathMatchOptions;
+
 	constructor(
 		private readonly storage: VaultStorage,
 		private readonly config: VaultConfig,
-	) {}
+	) {
+		this.matchOptions = {
+			caseInsensitive: storage.caseInsensitivePaths === true,
+		};
+	}
 
 	async listNotes(
 		dir?: string,
@@ -107,9 +128,13 @@ export class VaultClient {
 
 		const notes = files
 			.filter((entry) => isNote(entry.path))
-			.filter((entry) => isPathVisible(entry.path, this.config))
 			.filter((entry) =>
-				dirPrefix ? matchesPrefix(entry.path, dirPrefix) : true,
+				isPathVisible(entry.path, this.config, this.matchOptions),
+			)
+			.filter((entry) =>
+				dirPrefix
+					? matchesPrefix(entry.path, dirPrefix, this.matchOptions)
+					: true,
 			)
 			.sort((a, b) => a.path.localeCompare(b.path));
 
@@ -191,7 +216,7 @@ export class VaultClient {
 	}
 
 	private isVisibleNote(path: string): boolean {
-		return isNote(path) && isPathVisible(path, this.config);
+		return isNote(path) && isPathVisible(path, this.config, this.matchOptions);
 	}
 
 	private guardReadable(path: string): string {
@@ -199,7 +224,7 @@ export class VaultClient {
 		if (normalized === null) {
 			throw new VaultError(`Invalid path: ${path}`);
 		}
-		if (!isPathVisible(normalized, this.config)) {
+		if (!isPathVisible(normalized, this.config, this.matchOptions)) {
 			throw new VaultError(`Path is not accessible: ${normalized}`);
 		}
 		return normalized;

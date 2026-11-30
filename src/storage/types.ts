@@ -19,6 +19,12 @@ export type ContentMatch = {
 };
 
 export interface VaultStorage {
+	/**
+	 * True when the backend resolves paths case-insensitively (Dropbox), so
+	 * `.OBSIDIAN/x.md` reaches `.obsidian/x.md`. `VaultClient` then folds case
+	 * before matching prefixes, or a denied prefix could be bypassed.
+	 */
+	readonly caseInsensitivePaths?: boolean;
 	/** Every file (not directories) in the vault, with `truncated` when the backend capped the list. */
 	listFiles(): Promise<{ files: FileEntry[]; truncated: boolean }>;
 	/** Raw UTF-8 content; throws `VaultError` if the path is not a file. */

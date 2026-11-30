@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dropboxStorageSchema } from "./dropbox/schema";
 import { githubStorageSchema } from "./github/schema";
 import { r2StorageSchema } from "./r2/schema";
 import { s3StorageSchema } from "./s3/schema";
@@ -9,6 +10,7 @@ export const storageEnvSchema = z.discriminatedUnion("VAULT_STORAGE", [
 	githubStorageSchema,
 	r2StorageSchema,
 	s3StorageSchema,
+	dropboxStorageSchema,
 ]);
 
 export type StorageEnvConfig = z.infer<typeof storageEnvSchema>;

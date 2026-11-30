@@ -52,6 +52,16 @@ VAULT_REPO=<vault repo name>
 # Optional, Paid plan only (Free allows 50 subrequests per request; default 40):
 # VAULT_S3_SEARCH_SCAN=500
 
+# Dropbox instead of GitHub (VAULT_STORAGE=dropbox): drop the three GitHub vault
+# keys above. The Dropbox app must use App folder access; see the README for
+# getting the refresh token.
+# VAULT_STORAGE=dropbox
+# VAULT_DROPBOX_APP_KEY=<app key>
+# VAULT_DROPBOX_APP_SECRET=<app secret>
+# VAULT_DROPBOX_REFRESH_TOKEN=<refresh token>
+# Optional, Paid plan only (Free allows 50 subrequests per request; default 40):
+# VAULT_DROPBOX_SEARCH_SCAN=500
+
 # Optional overrides — omit to use the defaults baked into src/config.ts:
 #   VAULT_BRANCH             -> "main"
 #   VAULT_ALLOWED_PREFIXES   -> "" (whole repo)
