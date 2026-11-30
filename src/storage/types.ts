@@ -27,8 +27,11 @@ export interface VaultStorage {
 	readonly caseInsensitivePaths?: boolean;
 	/** Every file (not directories) in the vault, with `truncated` when the backend capped the list. */
 	listFiles(): Promise<{ files: FileEntry[]; truncated: boolean }>;
-	/** Raw UTF-8 content; throws `VaultError` if the path is not a file. */
-	readFile(path: string): Promise<string>;
+	/**
+	 * Raw UTF-8 content, or `null` if nothing is there (`VaultClient` owns the
+	 * "not found" error). Throws `VaultError` if the path is not a file.
+	 */
+	readFile(path: string): Promise<string | null>;
 	/** Create or overwrite; `created` is false when the file already existed. */
 	writeFile(path: string, content: string): Promise<{ created: boolean }>;
 	/** Returns false if there was nothing to delete. */

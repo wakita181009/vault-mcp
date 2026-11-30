@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import { R2Storage } from "../../src/storage/r2";
-import { VaultError } from "../../src/storage/types";
 
 /**
  * In-memory stand-in for the subset of `R2Bucket` the backend uses. `pageSize`
@@ -117,11 +116,9 @@ describe("R2Storage.readFile", () => {
 		expect(await storage.readFile("a.md")).toBe("# Hi ✓");
 	});
 
-	it("throws VaultError for a missing key", async () => {
+	it("returns null for a missing key", async () => {
 		const { storage } = fakeBucket();
-		await expect(storage.readFile("nope.md")).rejects.toBeInstanceOf(
-			VaultError,
-		);
+		expect(await storage.readFile("nope.md")).toBeNull();
 	});
 });
 

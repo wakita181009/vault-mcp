@@ -144,6 +144,9 @@ export class VaultClient {
 	async readNote(path: string): Promise<{ path: string; content: string }> {
 		const normalized = this.guardReadable(path);
 		const content = await this.storage.readFile(normalized);
+		if (content === null) {
+			throw new VaultError(`Note not found: ${normalized}`);
+		}
 		return { path: normalized, content };
 	}
 

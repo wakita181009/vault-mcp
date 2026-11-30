@@ -302,11 +302,9 @@ describe("DropboxStorage reads and writes", () => {
 		expect(dbx.files.get("/日本/新規.md")?.body).toBe("新しい");
 	});
 
-	it("throws VaultError for a missing note and for a folder", async () => {
+	it("returns null for a missing note and throws VaultError for a folder", async () => {
 		install(fakeDropbox({}, { folders: ["dir.md"] }));
-		await expect(storage().readFile("nope.md")).rejects.toThrow(
-			new VaultError("Note not found: nope.md"),
-		);
+		expect(await storage().readFile("nope.md")).toBeNull();
 		await expect(storage().readFile("dir.md")).rejects.toThrow(
 			new VaultError("Not a file: dir.md"),
 		);

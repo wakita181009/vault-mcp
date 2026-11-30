@@ -56,9 +56,9 @@ export class GitHubStorage implements VaultStorage {
 		return { files, truncated: res.data.truncated };
 	}
 
-	async readFile(path: string): Promise<string> {
+	async readFile(path: string): Promise<string | null> {
 		const file = await this.getFile(path);
-		if (file === undefined) throw new VaultError(`Note not found: ${path}`);
+		if (file === undefined) return null;
 
 		if (file.encoding === "base64" && file.content) {
 			return decodeBase64Utf8(file.content);
