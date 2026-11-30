@@ -71,6 +71,8 @@ function fakeDropbox(
 					arg: Object.fromEntries(form),
 					auth: null,
 				});
+				if (form.get("refresh_token") === "broken")
+					return new Response("upstream down", { status: 503 });
 				if (form.get("refresh_token") === "revoked")
 					return Response.json({ error: "invalid_grant" }, { status: 400 });
 				tokenCount++;
@@ -367,6 +369,35 @@ describe("DropboxStorage reads and writes", () => {
 		);
 		await expect(storage().readFile("a.md")).rejects.toThrow(
 			"Dropbox files/download failed: 429 too_many_requests/",
+		);
+	});
+
+	it("reports the status alone when an error body is not JSON", async () => {
+		install(fakeDropbox({ "a.md": "x" }));
+		dbx.failures.set(
+			"/2/files/download",
+			new Response("<html>bad gateway</html>", { status: 502 }),
+		);
+		await expect(storage().readFile("a.md")).rejects.toThrow(
+			/^Dropbox files\/download failed: 502$/,
+		);
+		await expect(
+			storage({ refreshToken: "broken" }).readFile("a.md"),
+		).rejects.toThrow(/^Dropbox token refresh failed: 503$/);
+	});
+
+	it("passes through endpoint errors it does not map", async () => {
+		install(fakeDropbox({ "a.md": "x" }));
+		dbx.failures.set("/2/files/download", conflict("unsupported_file/.."));
+		await expect(storage().readFile("a.md")).rejects.toThrow(
+			"Dropbox files/download failed: 409 unsupported_file/..",
+		);
+		dbx.failures.set(
+			"/2/files/delete_v2",
+			conflict("path_lookup/restricted_content/.."),
+		);
+		await expect(storage().deleteFile("a.md")).rejects.toThrow(
+			/409 path_lookup\/restricted_content/,
 		);
 	});
 });
