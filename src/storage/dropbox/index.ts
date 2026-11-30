@@ -272,9 +272,10 @@ export class DropboxStorage implements VaultStorage {
 				entry.value = value;
 			},
 			() => {
-				// A failed refresh must not stick in the cache and fail every later request.
-				if (tokenCache.get(this.cacheKey) === entry)
-					tokenCache.delete(this.cacheKey);
+				// A failed refresh must not stick in the cache and fail every later
+				// request. Nothing else can have replaced it: `cachedOrRefresh` hands
+				// out a pending entry as is, and `invalidate` only drops resolved ones.
+				tokenCache.delete(this.cacheKey);
 			},
 		);
 		return entry.refresh;

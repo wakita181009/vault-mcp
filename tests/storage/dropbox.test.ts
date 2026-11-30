@@ -384,6 +384,13 @@ describe("DropboxStorage reads and writes", () => {
 		await expect(
 			storage({ refreshToken: "broken" }).readFile("a.md"),
 		).rejects.toThrow(/^Dropbox token refresh failed: 503$/);
+		dbx.failures.set(
+			"/2/files/download",
+			Response.json({ error: {} }, { status: 500 }),
+		);
+		await expect(storage().readFile("a.md")).rejects.toThrow(
+			/^Dropbox files\/download failed: 500$/,
+		);
 	});
 
 	it("passes through endpoint errors it does not map", async () => {
