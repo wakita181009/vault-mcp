@@ -1,11 +1,6 @@
 import { invalidEnvError } from "../../env-error";
 import { scanSearch } from "../scan-search";
-import {
-	type ContentMatch,
-	type FileEntry,
-	VaultError,
-	type VaultStorage,
-} from "../types";
+import type { ContentMatch, FileEntry, VaultStorage } from "../types";
 
 /**
  * Cloudflare R2 backend. Object keys are vault-relative paths at the bucket
@@ -38,10 +33,8 @@ export class R2Storage implements VaultStorage {
 		return { files, truncated };
 	}
 
-	async readFile(path: string): Promise<string> {
-		const obj = await this.bucket.get(path);
-		if (obj === null) throw new VaultError(`Note not found: ${path}`);
-		return obj.text();
+	async readFile(path: string): Promise<string | null> {
+		return (await this.bucket.get(path))?.text() ?? null;
 	}
 
 	async writeFile(
@@ -75,7 +68,7 @@ export class R2Storage implements VaultStorage {
 	): Promise<ContentMatch[]> {
 		return scanSearch(query, limit, listCandidates, {
 			maxScan: MAX_SEARCH_SCAN,
-			read: async (path) => (await this.bucket.get(path))?.text() ?? null,
+			read: (path) => this.readFile(path),
 		});
 	}
 

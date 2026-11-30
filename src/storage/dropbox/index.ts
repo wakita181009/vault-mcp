@@ -107,10 +107,26 @@ export class DropboxStorage implements VaultStorage {
 		}
 	}
 
-	async readFile(path: string): Promise<string> {
-		const text = await this.download(path);
-		if (text === null) throw new VaultError(`Note not found: ${path}`);
-		return text;
+	async readFile(path: string): Promise<string | null> {
+		try {
+			const res = await this.call(
+				`${CONTENT}/2/files/download`,
+				"files/download",
+				{
+					headers: {
+						"Dropbox-API-Arg": headerSafeJson({ path: toDropboxPath(path) }),
+					},
+				},
+			);
+			return await res.text();
+		} catch (error) {
+			if (error instanceof DropboxApiError) {
+				if (error.is("path/not_found")) return null;
+				if (error.is("path/not_file"))
+					throw new VaultError(`Not a file: ${path}`);
+			}
+			throw error;
+		}
 	}
 
 	async writeFile(
@@ -164,7 +180,7 @@ export class DropboxStorage implements VaultStorage {
 	): Promise<ContentMatch[]> {
 		return scanSearch(query, limit, listCandidates, {
 			maxScan: this.config.maxSearchScan,
-			read: (path) => this.download(path),
+			read: (path) => this.readFile(path),
 		});
 	}
 
@@ -179,28 +195,6 @@ export class DropboxStorage implements VaultStorage {
 		} catch (error) {
 			if (error instanceof DropboxApiError && error.is("path/not_found"))
 				return null;
-			throw error;
-		}
-	}
-
-	private async download(path: string): Promise<string | null> {
-		try {
-			const res = await this.call(
-				`${CONTENT}/2/files/download`,
-				"files/download",
-				{
-					headers: {
-						"Dropbox-API-Arg": headerSafeJson({ path: toDropboxPath(path) }),
-					},
-				},
-			);
-			return await res.text();
-		} catch (error) {
-			if (error instanceof DropboxApiError) {
-				if (error.is("path/not_found")) return null;
-				if (error.is("path/not_file"))
-					throw new VaultError(`Not a file: ${path}`);
-			}
 			throw error;
 		}
 	}

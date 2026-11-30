@@ -1,11 +1,6 @@
 import { AwsClient } from "aws4fetch";
 import { scanSearch } from "../scan-search";
-import {
-	type ContentMatch,
-	type FileEntry,
-	VaultError,
-	type VaultStorage,
-} from "../types";
+import type { ContentMatch, FileEntry, VaultStorage } from "../types";
 import type { S3StorageEnvConfig } from "./schema";
 import { parseErrorCode, parseListPage } from "./xml";
 
@@ -86,10 +81,21 @@ export class S3Storage implements VaultStorage {
 		return { files, truncated: true };
 	}
 
-	async readFile(path: string): Promise<string> {
-		const text = await this.getText(path);
-		if (text === null) throw new VaultError(`Note not found: ${path}`);
-		return text;
+	async readFile(path: string): Promise<string | null> {
+		const res = await this.send(
+			"GetObject",
+			this.objectUrl(path),
+			{},
+			{ allowNotFound: true },
+		);
+		if (res.status !== 404) return res.text();
+		// A mistyped bucket is also a 404 (`NoSuchBucket`); only a missing key is a
+		// missing note. HEAD has no body to tell them apart, so this is GET-only.
+		const code = parseErrorCode(await res.text());
+		if (code !== undefined && code !== "NoSuchKey") {
+			throw new Error(`S3 GetObject failed: 404 ${code}`);
+		}
+		return null;
 	}
 
 	async writeFile(
@@ -126,25 +132,8 @@ export class S3Storage implements VaultStorage {
 	): Promise<ContentMatch[]> {
 		return scanSearch(query, limit, listCandidates, {
 			maxScan: this.config.maxSearchScan,
-			read: (path) => this.getText(path),
+			read: (path) => this.readFile(path),
 		});
-	}
-
-	private async getText(path: string): Promise<string | null> {
-		const res = await this.send(
-			"GetObject",
-			this.objectUrl(path),
-			{},
-			{ allowNotFound: true },
-		);
-		if (res.status !== 404) return res.text();
-		// A mistyped bucket is also a 404 (`NoSuchBucket`); only a missing key is a
-		// missing note. HEAD has no body to tell them apart, so this is GET-only.
-		const code = parseErrorCode(await res.text());
-		if (code !== undefined && code !== "NoSuchKey") {
-			throw new Error(`S3 GetObject failed: 404 ${code}`);
-		}
-		return null;
 	}
 
 	private async head(path: string): Promise<Headers | null> {

@@ -8,11 +8,7 @@ const memoryStorage = (files: Record<string, string>): VaultStorage => ({
 		files: Object.entries(files).map(([path, c]) => ({ path, size: c.length })),
 		truncated: false,
 	}),
-	readFile: async (path) => {
-		const content = files[path];
-		if (content === undefined) throw new VaultError(`Not a file: ${path}`);
-		return content;
-	},
+	readFile: async (path) => files[path] ?? null,
 	writeFile: async (path, content) => {
 		const created = !(path in files);
 		files[path] = content;
@@ -51,6 +47,9 @@ describe("VaultClient over a non-GitHub backend", () => {
 		]);
 		expect(await c.deleteNote("notes/b.md")).toEqual({ path: "notes/b.md" });
 		await expect(c.deleteNote("notes/b.md")).rejects.toThrow(/Note not found/);
+		await expect(c.readNote("notes/b.md")).rejects.toThrow(
+			new VaultError("Note not found: notes/b.md"),
+		);
 	});
 
 	it("still enforces policy before the backend is reached", async () => {

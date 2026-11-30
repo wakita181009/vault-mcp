@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { S3Storage, type S3StorageConfig } from "../../src/storage/s3";
 import { parseListPage } from "../../src/storage/s3/xml";
-import { VaultError } from "../../src/storage/types";
 import { VaultClient } from "../../src/vault";
 
 const CONFIG: S3StorageConfig = {
@@ -236,15 +235,13 @@ describe("S3Storage.readFile", () => {
 		expect(await storage().readFile("a.md")).toBe("héllo");
 	});
 
-	it("throws VaultError for a missing note", async () => {
-		await expect(storage().readFile("missing.md")).rejects.toBeInstanceOf(
-			VaultError,
-		);
+	it("returns null for a missing note", async () => {
+		expect(await storage().readFile("missing.md")).toBeNull();
 	});
 
 	it("treats a body-less 404 as a missing note", async () => {
 		s3.failures.set("GET /vault/a.md", new Response(null, { status: 404 }));
-		await expect(storage().readFile("a.md")).rejects.toBeInstanceOf(VaultError);
+		expect(await storage().readFile("a.md")).toBeNull();
 	});
 
 	it("reports a missing bucket as an S3 error, not a missing note", async () => {
