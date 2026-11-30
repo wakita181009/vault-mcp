@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-	isPathVisible,
 	normalizePath,
+	PathPolicy,
 	type VaultConfig,
 	VaultClient,
 	VaultError,
@@ -71,63 +71,84 @@ describe("normalizePath", () => {
 	});
 });
 
-describe("isPathVisible", () => {
+const isVisible = (
+	path: string,
+	config: VaultConfig,
+	options?: { caseInsensitive?: boolean },
+) => new PathPolicy(config, options).isVisible(path);
+
+describe("PathPolicy.isVisible", () => {
 	it("returns true for everything when no allow/deny policy is set", () => {
-		expect(isPathVisible("anything/x.md", baseConfig)).toBe(true);
+		expect(isVisible("anything/x.md", baseConfig)).toBe(true);
 	});
 
 	it("hides paths under a denied prefix (deny wins)", () => {
 		const config = withPolicy([], ["secret"]);
-		expect(isPathVisible("secret/x.md", config)).toBe(false);
-		expect(isPathVisible("secret", config)).toBe(false);
-		expect(isPathVisible("public/x.md", config)).toBe(true);
+		expect(isVisible("secret/x.md", config)).toBe(false);
+		expect(isVisible("secret", config)).toBe(false);
+		expect(isVisible("public/x.md", config)).toBe(true);
 	});
 
 	it("only exposes paths under an allowed prefix when allowlist is non-empty", () => {
 		const config = withPolicy(["notes"], []);
-		expect(isPathVisible("notes/a.md", config)).toBe(true);
-		expect(isPathVisible("other/a.md", config)).toBe(false);
+		expect(isVisible("notes/a.md", config)).toBe(true);
+		expect(isVisible("other/a.md", config)).toBe(false);
 	});
 
 	it("lets deny take precedence over allow", () => {
 		const config = withPolicy(["notes"], ["notes/private"]);
-		expect(isPathVisible("notes/pub.md", config)).toBe(true);
-		expect(isPathVisible("notes/private/secret.md", config)).toBe(false);
+		expect(isVisible("notes/pub.md", config)).toBe(true);
+		expect(isVisible("notes/private/secret.md", config)).toBe(false);
 	});
 
 	it("matches prefixes on segment boundaries, not raw substrings", () => {
 		const config = withPolicy(["note"], []);
 		// "notes/..." must NOT be considered under the "note" prefix.
-		expect(isPathVisible("notes/a.md", config)).toBe(false);
-		expect(isPathVisible("note/a.md", config)).toBe(true);
+		expect(isVisible("notes/a.md", config)).toBe(false);
+		expect(isVisible("note/a.md", config)).toBe(true);
 	});
 
 	it("normalizes trailing slashes in configured prefixes", () => {
 		const config = withPolicy([], ["secret/"]);
-		expect(isPathVisible("secret/a.md", config)).toBe(false);
+		expect(isVisible("secret/a.md", config)).toBe(false);
 	});
 
 	it("returns false for paths that fail normalization", () => {
-		expect(isPathVisible("../escape.md", baseConfig)).toBe(false);
-		expect(isPathVisible("a\\b.md", baseConfig)).toBe(false);
+		expect(isVisible("../escape.md", baseConfig)).toBe(false);
+		expect(isVisible("a\\b.md", baseConfig)).toBe(false);
 	});
 
 	it("compares prefixes case-sensitively by default", () => {
 		const config = withPolicy(["notes"], [".obsidian"]);
-		expect(isPathVisible(".OBSIDIAN/x.md", withPolicy([], [".obsidian"]))).toBe(
+		expect(isVisible(".OBSIDIAN/x.md", withPolicy([], [".obsidian"]))).toBe(
 			true,
 		);
-		expect(isPathVisible("NOTES/a.md", config)).toBe(false);
+		expect(isVisible("NOTES/a.md", config)).toBe(false);
 	});
 
 	it("folds case for both lists when the backend ignores case", () => {
 		const options = { caseInsensitive: true };
 		expect(
-			isPathVisible(".OBSIDIAN/x.md", withPolicy([], [".obsidian"]), options),
+			isVisible(".OBSIDIAN/x.md", withPolicy([], [".obsidian"]), options),
 		).toBe(false);
-		expect(
-			isPathVisible("NOTES/a.md", withPolicy(["notes"], []), options),
-		).toBe(true);
+		expect(isVisible("NOTES/a.md", withPolicy(["notes"], []), options)).toBe(
+			true,
+		);
+	});
+});
+
+describe("PathPolicy.isUnder", () => {
+	it("matches the directory itself and anything below it on segment boundaries", () => {
+		const policy = new PathPolicy(baseConfig);
+		expect(policy.isUnder("notes/a.md", "notes/")).toBe(true);
+		expect(policy.isUnder("notes", "notes")).toBe(true);
+		expect(policy.isUnder("notesx/a.md", "notes")).toBe(false);
+		expect(policy.isUnder("NOTES/a.md", "notes")).toBe(false);
+	});
+
+	it("folds case when the backend ignores case", () => {
+		const policy = new PathPolicy(baseConfig, { caseInsensitive: true });
+		expect(policy.isUnder("NOTES/a.md", "notes")).toBe(true);
 	});
 });
 
