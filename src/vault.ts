@@ -51,17 +51,43 @@ export type PathMatchOptions = {
 	caseInsensitive?: boolean;
 };
 
-export function isPathVisible(
-	path: string,
-	config: VaultConfig,
-	options: PathMatchOptions = {},
-): boolean {
-	const p = normalizePath(path);
-	if (p === null) return false;
-	const matches = (prefix: string) => matchesPrefix(p, prefix, options);
-	if (config.deniedPrefixes.some(matches)) return false;
-	if (config.allowedPrefixes.length === 0) return true;
-	return config.allowedPrefixes.some(matches);
+/**
+ * The allow/deny prefix policy, bound once to the backend's case rule. Every
+ * prefix comparison goes through here so no call site can forget to fold case
+ * on a case-insensitive backend (where `.OBSIDIAN/x.md` reaches `.obsidian/`).
+ */
+export class PathPolicy {
+	private readonly fold: (s: string) => string;
+	private readonly allowed: string[];
+	private readonly denied: string[];
+
+	constructor(
+		config: VaultConfig,
+		{ caseInsensitive = false }: PathMatchOptions = {},
+	) {
+		this.fold = caseInsensitive ? (s) => s.toLowerCase() : (s) => s;
+		this.allowed = config.allowedPrefixes.map((p) => this.cleanPrefix(p));
+		this.denied = config.deniedPrefixes.map((p) => this.cleanPrefix(p));
+	}
+
+	isVisible(path: string): boolean {
+		const normalized = normalizePath(path);
+		if (normalized === null) return false;
+		const p = this.fold(normalized);
+		const under = (prefix: string) => isUnderPrefix(p, prefix);
+		if (this.denied.some(under)) return false;
+		if (this.allowed.length === 0) return true;
+		return this.allowed.some(under);
+	}
+
+	/** Whether `path` is `dir` itself or inside it. */
+	isUnder(path: string, dir: string): boolean {
+		return isUnderPrefix(this.fold(path), this.cleanPrefix(dir));
+	}
+
+	private cleanPrefix(prefix: string): string {
+		return this.fold(prefix.replace(/\/+$/, ""));
+	}
 }
 
 /**
@@ -82,15 +108,9 @@ export function normalizePath(path: string): string | null {
 	return trimmed;
 }
 
-function matchesPrefix(
-	path: string,
-	prefix: string,
-	{ caseInsensitive = false }: PathMatchOptions = {},
-): boolean {
-	const fold = (s: string) => (caseInsensitive ? s.toLowerCase() : s);
-	const p = fold(path);
-	const clean = fold(prefix.replace(/\/+$/, ""));
-	return p === clean || p.startsWith(`${clean}/`);
+/** Segment-boundary match on already-folded, slash-trimmed operands. */
+function isUnderPrefix(path: string, prefix: string): boolean {
+	return path === prefix || path.startsWith(`${prefix}/`);
 }
 
 function isNote(path: string): boolean {
@@ -109,15 +129,15 @@ async function filenameMatches(
 }
 
 export class VaultClient {
-	private readonly matchOptions: PathMatchOptions;
+	private readonly policy: PathPolicy;
 
 	constructor(
 		private readonly storage: VaultStorage,
-		private readonly config: VaultConfig,
+		config: VaultConfig,
 	) {
-		this.matchOptions = {
+		this.policy = new PathPolicy(config, {
 			caseInsensitive: storage.caseInsensitivePaths === true,
-		};
+		});
 	}
 
 	async listNotes(
@@ -127,14 +147,9 @@ export class VaultClient {
 		const { files, truncated } = await this.storage.listFiles();
 
 		const notes = files
-			.filter((entry) => isNote(entry.path))
+			.filter((entry) => this.isVisibleNote(entry.path))
 			.filter((entry) =>
-				isPathVisible(entry.path, this.config, this.matchOptions),
-			)
-			.filter((entry) =>
-				dirPrefix
-					? matchesPrefix(entry.path, dirPrefix, this.matchOptions)
-					: true,
+				dirPrefix ? this.policy.isUnder(entry.path, dirPrefix) : true,
 			)
 			.sort((a, b) => a.path.localeCompare(b.path));
 
@@ -219,7 +234,7 @@ export class VaultClient {
 	}
 
 	private isVisibleNote(path: string): boolean {
-		return isNote(path) && isPathVisible(path, this.config, this.matchOptions);
+		return isNote(path) && this.policy.isVisible(path);
 	}
 
 	private guardReadable(path: string): string {
@@ -227,7 +242,7 @@ export class VaultClient {
 		if (normalized === null) {
 			throw new VaultError(`Invalid path: ${path}`);
 		}
-		if (!isPathVisible(normalized, this.config, this.matchOptions)) {
+		if (!this.policy.isVisible(normalized)) {
 			throw new VaultError(`Path is not accessible: ${normalized}`);
 		}
 		return normalized;
