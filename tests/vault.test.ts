@@ -111,6 +111,24 @@ describe("isPathVisible", () => {
 		expect(isPathVisible("../escape.md", baseConfig)).toBe(false);
 		expect(isPathVisible("a\\b.md", baseConfig)).toBe(false);
 	});
+
+	it("compares prefixes case-sensitively by default", () => {
+		const config = withPolicy(["notes"], [".obsidian"]);
+		expect(isPathVisible(".OBSIDIAN/x.md", withPolicy([], [".obsidian"]))).toBe(
+			true,
+		);
+		expect(isPathVisible("NOTES/a.md", config)).toBe(false);
+	});
+
+	it("folds case for both lists when the backend ignores case", () => {
+		const options = { caseInsensitive: true };
+		expect(
+			isPathVisible(".OBSIDIAN/x.md", withPolicy([], [".obsidian"]), options),
+		).toBe(false);
+		expect(
+			isPathVisible("NOTES/a.md", withPolicy(["notes"], []), options),
+		).toBe(true);
+	});
 });
 
 describe("vaultClientFromEnv", () => {

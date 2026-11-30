@@ -2,7 +2,7 @@
 
 Authenticated remote MCP server (Cloudflare Workers) that exposes a private Obsidian vault —
 hosted in a GitHub repo (default), a Cloudflare R2 bucket (`VAULT_STORAGE=r2`), or any
-S3-compatible bucket (`VAULT_STORAGE=s3`) — to claude.ai
+S3-compatible bucket (`VAULT_STORAGE=s3`), or a Dropbox app folder (`VAULT_STORAGE=dropbox`) — to claude.ai
 and Claude Code. Reads (list/read/search) plus two note mutations:
 `write_note` (create/overwrite) and `delete_note` — **no rename/move**. The target repo and
 access policy are configured through secrets; path-scope overrides default in `src/config.ts`,
@@ -44,6 +44,8 @@ so `wrangler.jsonc` ships generic (no `vars`).
   `VAULT_S3_ACCESS_KEY_ID` / `VAULT_S3_SECRET_ACCESS_KEY` must come from an IAM policy limited
   to the one vault bucket (the README's policy); never document or default to account-wide keys.
   Keep `aws4fetch` at `retries: 0` and the list/scan caps within the Free plan's 50 subrequests.
+  For Dropbox, the app must use **App folder** access (never Full Dropbox) — the README's setup;
+  keep its list/scan caps within the same 50 subrequests.
   For GitHub:
   **`VAULT_GITHUB_TOKEN` stays single-repo scoped.** It needs Contents: Read *and Write* (Write
   covers both `write_note` and `delete_note`), but only on the vault repo. Never widen it beyond
@@ -51,7 +53,9 @@ so `wrangler.jsonc` ships generic (no `vars`).
 - **Path safety.** `vault.ts` enforces `VAULT_ALLOWED_PREFIXES` / `VAULT_DENIED_PREFIXES`
   (defaults in `src/config.ts`; `DEFAULT_DENIED_PREFIXES` must keep hiding `.git/`, `.obsidian/`,
   and agent dirs) and rejects `..` traversal and absolute paths in `read_note`, `write_note`,
-  and `delete_note`. Preserve this when touching read/write/delete logic.
+  and `delete_note`. Preserve this when touching read/write/delete logic. A backend that resolves
+  paths case-insensitively (Dropbox) must keep `caseInsensitivePaths = true`, or `.OBSIDIAN/x.md`
+  slips past the `.obsidian/` deny.
 
 ## Conventions
 

@@ -1,3 +1,4 @@
+import { dropboxStorageFromEnv } from "./dropbox";
 import { githubStorageFromEnv } from "./github";
 import { r2StorageFromEnv } from "./r2";
 import { s3StorageFromEnv } from "./s3";
@@ -15,5 +16,7 @@ export function storageFromEnv(
 			return r2StorageFromEnv(env);
 		case "s3":
 			return s3StorageFromEnv(config);
+		case "dropbox":
+			return dropboxStorageFromEnv(config);
 	}
 }
