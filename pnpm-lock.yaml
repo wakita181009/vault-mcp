@@ -238,8 +238,8 @@ importers:
         specifier: ^4.169.0
         version: 4.169.0(vitest@4.1.10)
       zod-aot:
-        specifier: ^0.21.8
-        version: 0.21.8(esbuild@0.28.2)(rolldown@1.3.4)(vite@8.4.1(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.0))(zod@4.6.7)
+        specifier: ^0.21.9
+        version: 0.21.9(esbuild@0.28.2)(rolldown@1.3.4)(vite@8.4.1(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.0))(zod@4.6.7)
 
 packages:
 
@@ -2485,8 +2485,8 @@ packages:
   youch@4.1.0-beta.10:
     resolution: {integrity: sha512-rLfVLB4FgQneDr0dv1oddCVZmKjcJ6yX6mS4pU82Mq/Dt9a3cLZQ62pDBL4AUO+uVrCvtWz3ZFUL2HFAFJ/BXQ==}
 
-  zod-aot@0.21.8:
-    resolution: {integrity: sha512-CWaecXvG2VhPiqp411Qtd16Aoc/V8peguTGnYchYyxtI9mHUIu3LgQtGzKsnOYesjzQPDFUI8nD2UPzbEP/tKA==}
+  zod-aot@0.21.9:
+    resolution: {integrity: sha512-GNMInkG23EnKWut5HhaMI3YVGmDiLBNnpRdtPcKDtUcrGgKZ4ppgJ4HmXLy/5/AwCnGVZJZXM7v9+7KkoEEhcQ==}
     hasBin: true
     peerDependencies:
       zod: ^4.0.0
@@ -4435,7 +4435,7 @@ snapshots:
       cookie: 1.1.1
       youch-core: 0.3.3
 
-  zod-aot@0.21.8(esbuild@0.28.2)(rolldown@1.3.4)(vite@8.4.1(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.0))(zod@4.6.7):
+  zod-aot@0.21.9(esbuild@0.28.2)(rolldown@1.3.4)(vite@8.4.1(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.0))(zod@4.6.7):
     dependencies:
       acorn: 8.19.0
       get-tsconfig: 4.14.3
