@@ -204,8 +204,8 @@ importers:
         specifier: 1.0.20
         version: 1.0.20
       hono:
-        specifier: ^5.0.3
-        version: 5.0.3
+        specifier: ^5.0.5
+        version: 5.0.5
       octokit:
         specifier: ^5.0.7
         version: 5.0.7
@@ -1761,8 +1761,8 @@ packages:
     resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
     engines: {node: '>=16.9.0'}
 
-  hono@5.0.3:
-    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
+  hono@5.0.5:
+    resolution: {integrity: sha512-mvf36xYOsOlniL5LK7y1wyFKoF3YjoMDn82/IXNgTsYy9XXkpgr3/sfasrgo+ezNMwFjdS9uTOIjiHvtSztumw==}
     engines: {node: '>=22.12.0'}
 
   html-escaper@2.0.2:
@@ -3806,7 +3806,7 @@ snapshots:
 
   hono@4.13.23: {}
 
-  hono@5.0.3: {}
+  hono@5.0.5: {}
 
   html-escaper@2.0.2: {}
 
